@@ -215,7 +215,7 @@ Input is a JSON schedule:
 |---|---|---|
 | `summary` | ✅ | event title |
 | `start` | ✅ | `YYYY-MM-DD` (all-day) or `YYYY-MM-DDTHH:MM` (timed) |
-| `end` | timed events | for all-day, **exclusive** end day |
+| `end` | timed events | datetime for timed events, **exclusive** end date for all-day events |
 | `location`, `description` | — | optional |
 | `timezone` | — | IANA name; per-event override |
 | `uid` | — | stable UID (defaults to a UUID) |
@@ -223,9 +223,9 @@ Input is a JSON schedule:
 
 **Recurrence rules:** `freq` is one of `DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`.
 `byday` (e.g. `["MO","WE"]`) is for `WEEKLY`; `bymonthday` (1–31) is for
-`MONTHLY`. Use `count` **or** `until` (not both); `until` is an inclusive
-last-occurrence date, and for a timed event it needs a `timezone` (its `UNTIL`
-must be a UTC instant).
+`MONTHLY`. Use either `count` or `until`. Set `until` to an inclusive
+`YYYY-MM-DD` date on or after the event's start date. Timed events with `until`
+require a `timezone` so the generator can serialize `UNTIL` in UTC.
 
 Run the built-in self-test to confirm the generator is healthy:
 

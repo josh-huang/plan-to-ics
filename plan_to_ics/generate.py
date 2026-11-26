@@ -217,20 +217,20 @@ def _coerce_byday(byday: object, summary: str, index: int) -> list[str]:
 def _format_until(until: object, start: datetime, is_all_day: bool,
                   tzid: str | None, summary: str, index: int) -> str:
     """Serialize the inclusive last-occurrence date to an RFC 5545 UNTIL value."""
+    date_error = f"event #{index} ({summary}): 'until' must be a YYYY-MM-DD date"
     if not isinstance(until, str):
-        raise IcsError(f"event #{index} ({summary}): 'until' must be a YYYY-MM-DD date")
+        raise IcsError(date_error)
 
     until_dt, is_until_all_day = parse_start(until)
+    if not is_until_all_day:
+        raise IcsError(date_error)
+    if until_dt.date() < start.date():
+        raise IcsError(
+            f"event #{index} ({summary}): 'until' must be on or after the 'start' date"
+        )
     if is_all_day:
         # DTSTART is a DATE, so UNTIL must also be a DATE (inclusive).
         return until_dt.strftime("%Y%m%d")
-
-    if not is_until_all_day:
-        # We accept only a date for `until`; a datetime is ambiguous here.
-        raise IcsError(
-            f"event #{index} ({summary}): 'until' must be a YYYY-MM-DD date "
-            f"(the last occurrence's date)"
-        )
 
     # Timed event: UNTIL must be a UTC instant. Convert "until date + start
     # time-of-day" in the event's timezone to UTC.
@@ -348,33 +348,31 @@ def build_event(evt: object, index: int, default_tz: str | None) -> list[str]:
     ]
 
     end_raw = evt.get("end")
-    if is_all_day:
-        if end_raw is None:
-            end = start + timedelta(days=1)  # single-day all-day event
-        else:
-            end, is_end_all_day = parse_start(end_raw)
-            if not is_end_all_day:
-                raise IcsError(
-                    f"event #{index} ({summary}): all-day 'end' must be a "
-                    f"YYYY-MM-DD date, got {end_raw!r}"
-                )
-        if end <= start:
-            raise IcsError(
-                f"event #{index} ({summary}): all-day 'end' must be after "
-                f"'start' (remember: end is exclusive)"
-            )
-        lines.append(format_end(end, True, None))
-    else:
-        if end_raw is None:
+    if end_raw is None:
+        if not is_all_day:
             raise IcsError(
                 f"event #{index} ({summary}): timed event requires an 'end'"
             )
-        end, _ = parse_start(end_raw)
-        if end <= start:
+        end = start + timedelta(days=1)  # single-day all-day event
+    else:
+        if not isinstance(end_raw, str):
             raise IcsError(
-                f"event #{index} ({summary}): 'end' must be after 'start'"
+                f"event #{index} ({summary}): 'end' must be a date or datetime string"
             )
-        lines.append(format_end(end, False, tzid))
+        end, is_end_all_day = parse_start(end_raw)
+        if is_end_all_day != is_all_day:
+            message = (
+                "all-day 'end' must be a YYYY-MM-DD date"
+                if is_all_day
+                else "timed 'end' must be a datetime (YYYY-MM-DDTHH:MM)"
+            )
+            raise IcsError(f"event #{index} ({summary}): {message}, got {end_raw!r}")
+        if end <= start:
+            exclusive = " (remember: end is exclusive)" if is_all_day else ""
+            raise IcsError(
+                f"event #{index} ({summary}): 'end' must be after 'start'{exclusive}"
+            )
+    lines.append(format_end(end, is_all_day, tzid))
 
     recurrence = evt.get("recurrence")
     if recurrence is not None:
